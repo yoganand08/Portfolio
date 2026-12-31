@@ -1,0 +1,618 @@
+const CONTACT_EMAIL = "sales@microvanaorganics.com";
+const FORMSUBMIT_ENDPOINT = `https://formsubmit.co/ajax/${CONTACT_EMAIL}`;
+const FREE_SHIPPING_THRESHOLD = 499;
+const FLAT_SHIPPING = 49;
+const PROMO_CODE = "ORGANIC10";
+
+// Retail 100 g Catalog
+const PRODUCTS = [
+  {
+    id: "fresh-oyster-100g",
+    name: "Fresh Oyster Mushroom",
+    pack: "100 g Pack",
+    category: "Fresh",
+    price: 50,
+    mrp: 60,
+    saveText: "Save 17%",
+    desc: "Harvested daily for peak tenderness and mild earthy flavor. Ideal for stir-fries, curries, soups, and crispy snacks.",
+    meta: "Shelf life: 3–4 days refrigerated | Rich in plant protein, B-vitamins & fiber.",
+    svg: `<svg viewBox="0 0 220 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="110" cy="148" rx="68" ry="14" fill="#DDD6C7"/>
+      <path d="M98 142 C96 115, 84 98, 72 86 C86 92, 102 104, 110 142 Z" fill="#EFEAE0" stroke="#BDB4A2" stroke-width="2"/>
+      <path d="M110 142 C112 112, 126 95, 144 82 C130 96, 122 112, 118 142 Z" fill="#EFEAE0" stroke="#BDB4A2" stroke-width="2"/>
+      <path d="M40 84 C44 54, 92 48, 112 76 C96 90, 56 96, 40 84 Z" fill="#F8F5EE" stroke="#A69D8B" stroke-width="2.5"/>
+      <path d="M104 72 C122 40, 178 46, 182 78 C164 94, 122 92, 104 72 Z" fill="#F4F0E6" stroke="#A69D8B" stroke-width="2.5"/>
+      <path d="M68 62 C78 32, 140 28, 152 60 C134 74, 86 76, 68 62 Z" fill="#FFFFFF" stroke="#9C9381" stroke-width="2.5"/>
+      <circle cx="176" cy="42" r="16" fill="#2D5A3D"/>
+      <text x="176" y="46" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">FRESH</text>
+    </svg>`
+  },
+  {
+    id: "sundried-oyster-100g",
+    name: "Sun-Dried Oyster Mushroom",
+    pack: "100 g Pack",
+    category: "Sun-Dried",
+    price: 225,
+    mrp: 260,
+    saveText: "Save 13%",
+    desc: "Naturally dehydrated under clean sunlight to lock in umami aroma and Vitamin D. Soak in warm water for 15 minutes before cooking.",
+    meta: "Shelf life: 6 months in airtight pack | 100 g dried equals ~1 kg fresh mushrooms.",
+    svg: `<svg viewBox="0 0 220 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="172" cy="42" r="20" fill="#F5C469"/>
+      <rect x="52" y="44" width="116" height="108" rx="14" fill="#E8D8BE" stroke="#B6986C" stroke-width="2.5"/>
+      <rect x="64" y="66" width="92" height="72" rx="8" fill="#FBF7EF" stroke="#C9B08A" stroke-width="1.5"/>
+      <path d="M76 112 C80 92, 106 88, 114 106 C102 116, 84 118, 76 112 Z" fill="#C99B63" stroke="#8C6239" stroke-width="2"/>
+      <path d="M106 104 C116 86, 144 88, 146 108 C134 118, 114 116, 106 104 Z" fill="#B8874E" stroke="#7A522B" stroke-width="2"/>
+      <path d="M88 94 C98 76, 128 76, 134 94 C120 102, 98 102, 88 94 Z" fill="#D4AA72" stroke="#8C6239" stroke-width="2"/>
+      <rect x="68" y="48" width="84" height="12" rx="6" fill="#2D5A3D"/>
+    </svg>`
+  },
+  {
+    id: "pickled-oyster-100g",
+    name: "Oyster Mushroom Pickle",
+    pack: "100 g Pack",
+    category: "Pickled",
+    price: 150,
+    mrp: 180,
+    saveText: "Save 17%",
+    desc: "Small-batch tangy & spicy oyster mushroom pickle crafted with cold-pressed mustard oil and roasted Indian spices. Ready to eat.",
+    meta: "Shelf life: 6 months | No artificial preservatives | Pairs with roti, paratha & rice.",
+    svg: `<svg viewBox="0 0 220 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="110" cy="154" rx="54" ry="10" fill="#DDD6C7"/>
+      <rect x="74" y="34" width="72" height="18" rx="6" fill="#2D5A3D"/>
+      <rect x="64" y="52" width="92" height="98" rx="18" fill="#B83B24" stroke="#7E2514" stroke-width="2.5"/>
+      <rect x="70" y="64" width="80" height="74" rx="12" fill="#D1492C"/>
+      <circle cx="92" cy="90" r="10" fill="#F2C88B" opacity="0.9"/>
+      <circle cx="122" cy="86" r="12" fill="#E8B26B" opacity="0.9"/>
+      <circle cx="108" cy="114" r="11" fill="#F2C88B" opacity="0.9"/>
+      <rect x="74" y="88" width="72" height="28" rx="6" fill="#FFFDF8"/>
+      <text x="110" y="106" text-anchor="middle" fill="#2D5A3D" font-size="11" font-weight="800">PICKLE</text>
+    </svg>`
+  }
+];
+
+// LocalStorage State
+const store = {
+  get: (k, fallback) => {
+    try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; }
+  },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v))
+};
+
+let users = store.get("mvo_users", []);
+let currentUserEmail = store.get("mvo_session", null);
+let cart = store.get("mvo_cart", []);
+let orders = store.get("mvo_orders", []);
+let promoApplied = false;
+let activeCategory = "All";
+let searchTerm = "";
+let quickViewProduct = null;
+let quickViewQty = 1;
+
+const getCurrentUser = () => users.find(u => u.email === currentUserEmail) || null;
+const saveState = () => {
+  store.set("mvo_users", users);
+  store.set("mvo_session", currentUserEmail);
+  store.set("mvo_cart", cart);
+  store.set("mvo_orders", orders);
+};
+
+// Email Helper (Sends to sales@microvanaorganics.com via FormSubmit)
+async function notifySalesEmail(subject, payload) {
+  try {
+    const res = await fetch(FORMSUBMIT_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ _subject: subject, _template: "table", ...payload })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// Toast
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
+}
+
+// Copy Promo Code
+document.getElementById("copyPromoBtn").onclick = () => {
+  navigator.clipboard?.writeText(PROMO_CODE);
+  showToast("Copied ORGANIC10 to clipboard!");
+};
+
+// Render Products
+function renderProducts() {
+  const grid = document.getElementById("productGrid");
+  const filtered = PRODUCTS.filter(p => {
+    const matchCat = activeCategory === "All" || p.category === activeCategory;
+    const matchSearch = p.name.toLowerCase().includes(searchTerm) || p.desc.toLowerCase().includes(searchTerm);
+    return matchCat && matchSearch;
+  });
+
+  if (!filtered.length) {
+    grid.innerHTML = `<p style="color:var(--muted); grid-column:1/-1; text-align:center; padding:32px;">No products match your search.</p>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(p => `
+    <article class="card">
+      <div class="card-media" onclick="openQuickView('${p.id}')">
+        <span class="save-badge">${p.saveText}</span>
+        <span class="pack-badge">${p.pack}</span>
+        ${p.svg}
+      </div>
+      <div class="card-body">
+        <div class="card-cat">${p.category}</div>
+        <h3 class="card-title">${p.name}</h3>
+        <p class="card-desc">${p.desc}</p>
+        <div class="price-row">
+          <span class="price">₹${p.price}</span>
+          <span class="mrp">₹${p.mrp}</span>
+        </div>
+        <div class="card-actions">
+          <button class="btn btn-primary" onclick="addToCart('${p.id}', 1)">Add to Cart</button>
+          <button class="btn btn-outline" onclick="openQuickView('${p.id}')">View</button>
+        </div>
+      </div>
+    </article>
+  `).join("");
+}
+
+// Quick View
+function openQuickView(id) {
+  const p = PRODUCTS.find(x => x.id === id);
+  if (!p) return;
+  quickViewProduct = p;
+  quickViewQty = 1;
+  document.getElementById("qvTitle").textContent = `${p.name} (${p.pack})`;
+  document.getElementById("qvSvg").innerHTML = p.svg;
+  document.getElementById("qvPrice").textContent = `₹${p.price}`;
+  document.getElementById("qvMrp").textContent = `₹${p.mrp}`;
+  document.getElementById("qvSave").textContent = p.saveText;
+  document.getElementById("qvDesc").textContent = p.desc;
+  document.getElementById("qvMeta").textContent = p.meta;
+  document.getElementById("qvQty").textContent = quickViewQty;
+  document.getElementById("quickViewOverlay").classList.add("open");
+}
+
+document.getElementById("qvDec").onclick = () => {
+  if (quickViewQty > 1) quickViewQty--;
+  document.getElementById("qvQty").textContent = quickViewQty;
+};
+document.getElementById("qvInc").onclick = () => {
+  quickViewQty++;
+  document.getElementById("qvQty").textContent = quickViewQty;
+};
+document.getElementById("qvAddBtn").onclick = () => {
+  if (quickViewProduct) {
+    addToCart(quickViewProduct.id, quickViewQty);
+    document.getElementById("quickViewOverlay").classList.remove("open");
+  }
+};
+
+// Cart
+function addToCart(id, qty = 1) {
+  const existing = cart.find(i => i.id === id);
+  if (existing) existing.qty += qty;
+  else cart.push({ id, qty });
+  saveState();
+  renderCart();
+  const prod = PRODUCTS.find(p => p.id === id);
+  showToast(`Added ${qty} × ${prod.name} to cart`);
+}
+
+function updateCartQty(id, delta) {
+  const item = cart.find(i => i.id === id);
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty <= 0) cart = cart.filter(i => i.id !== id);
+  saveState();
+  renderCart();
+}
+
+function calculateTotals() {
+  const subtotal = cart.reduce((sum, i) => {
+    const p = PRODUCTS.find(x => x.id === i.id);
+    return sum + (p ? p.price * i.qty : 0);
+  }, 0);
+  const discount = promoApplied ? Math.round(subtotal * 0.1) : 0;
+  const afterDiscount = Math.max(0, subtotal - discount);
+  const shipping = subtotal === 0 ? 0 : (afterDiscount >= FREE_SHIPPING_THRESHOLD ? 0 : FLAT_SHIPPING);
+  return { subtotal, discount, shipping, total: afterDiscount + shipping };
+}
+
+function renderCart() {
+  const totalItems = cart.reduce((s, i) => s + i.qty, 0);
+  document.getElementById("cartCount").textContent = totalItems;
+
+  const list = document.getElementById("cartItems");
+  if (!cart.length) {
+    list.innerHTML = `<p style="color:var(--muted); text-align:center; padding:36px 12px;">Your cart is empty.</p>`;
+  } else {
+    list.innerHTML = cart.map(i => {
+      const p = PRODUCTS.find(x => x.id === i.id);
+      return `
+        <div class="cart-item">
+          <div>
+            <div style="font-weight:700; font-size:0.95rem;">${p.name}</div>
+            <div style="font-size:0.82rem; color:var(--muted);">${p.pack} · ₹${p.price} each</div>
+          </div>
+          <div class="qty-ctrl">
+            <button onclick="updateCartQty('${p.id}', -1)">-</button>
+            <span>${i.qty}</span>
+            <button onclick="updateCartQty('${p.id}', 1)">+</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  const { subtotal, discount, shipping, total } = calculateTotals();
+  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - (subtotal - discount));
+  const pct = Math.min(100, ((subtotal - discount) / FREE_SHIPPING_THRESHOLD) * 100);
+  document.getElementById("shippingText").textContent = remaining === 0 && subtotal > 0
+    ? "🎉 You unlocked FREE shipping!"
+    : `Add ₹${remaining} more for FREE shipping`;
+  document.getElementById("shippingFill").style.width = `${pct}%`;
+
+  document.getElementById("cartSubtotal").textContent = `₹${subtotal}`;
+  document.getElementById("discountRow").style.display = discount > 0 ? "flex" : "none";
+  document.getElementById("cartDiscount").textContent = `-₹${discount}`;
+  document.getElementById("cartShipping").textContent = shipping === 0 && subtotal > 0 ? "FREE" : `₹${shipping}`;
+  document.getElementById("cartTotal").textContent = `₹${total}`;
+}
+
+document.getElementById("applyPromoBtn").onclick = () => {
+  const code = document.getElementById("promoInput").value.trim().toUpperCase();
+  if (code === PROMO_CODE) {
+    promoApplied = true;
+    renderCart();
+    showToast("Promo code ORGANIC10 applied (10% off)");
+  } else {
+    promoApplied = false;
+    renderCart();
+    showToast("Invalid promo code. Try ORGANIC10");
+  }
+};
+
+// Auth
+function updateHeader() {
+  const user = getCurrentUser();
+  document.getElementById("accountBtn").textContent = user ? `👤 ${user.name.split(" ")[0]} · Orders` : "Sign In / Sign Up";
+}
+
+document.getElementById("accountBtn").onclick = () => {
+  if (getCurrentUser()) openDashboard();
+  else {
+    document.getElementById("authError").style.display = "none";
+    document.getElementById("authOverlay").classList.add("open");
+  }
+};
+
+document.getElementById("tabSignIn").onclick = () => {
+  document.getElementById("tabSignIn").classList.add("active");
+  document.getElementById("tabSignUp").classList.remove("active");
+  document.getElementById("signInForm").style.display = "block";
+  document.getElementById("signUpForm").style.display = "none";
+  document.getElementById("authError").style.display = "none";
+};
+document.getElementById("tabSignUp").onclick = () => {
+  document.getElementById("tabSignUp").classList.add("active");
+  document.getElementById("tabSignIn").classList.remove("active");
+  document.getElementById("signUpForm").style.display = "block";
+  document.getElementById("signInForm").style.display = "none";
+  document.getElementById("authError").style.display = "none";
+};
+
+function showAuthError(msg) {
+  const el = document.getElementById("authError");
+  el.textContent = msg;
+  el.style.display = "block";
+}
+
+document.getElementById("signUpForm").onsubmit = (e) => {
+  e.preventDefault();
+  const name = document.getElementById("suName").value.trim();
+  const email = document.getElementById("suEmail").value.trim().toLowerCase();
+  const phone = document.getElementById("suPhone").value.trim();
+  const password = document.getElementById("suPassword").value;
+  const confirm = document.getElementById("suConfirm").value;
+
+  if (password !== confirm) return showAuthError("Passwords do not match.");
+  if (users.some(u => u.email === email)) return showAuthError("An account with this email already exists.");
+
+  users.push({ name, email, phone, password, address: "", city: "", pin: "" });
+  currentUserEmail = email;
+  saveState();
+  updateHeader();
+  document.getElementById("authOverlay").classList.remove("open");
+  e.target.reset();
+  showToast(`Welcome to Microvana Organics, ${name}!`);
+};
+
+document.getElementById("signInForm").onsubmit = (e) => {
+  e.preventDefault();
+  const email = document.getElementById("siEmail").value.trim().toLowerCase();
+  const password = document.getElementById("siPassword").value;
+  const user = users.find(u => u.email === email && u.password === password);
+  if (!user) return showAuthError("Invalid email or password.");
+
+  currentUserEmail = user.email;
+  saveState();
+  updateHeader();
+  document.getElementById("authOverlay").classList.remove("open");
+  e.target.reset();
+  showToast(`Signed in as ${user.name}`);
+};
+
+document.getElementById("logoutBtn").onclick = () => {
+  currentUserEmail = null;
+  saveState();
+  updateHeader();
+  document.getElementById("dashboardOverlay").classList.remove("open");
+  showToast("Signed out successfully");
+};
+
+// Dashboard & Orders
+function openDashboard() {
+  const user = getCurrentUser();
+  if (!user) return;
+  document.getElementById("dashUserName").textContent = user.name;
+  document.getElementById("dashUserEmail").textContent = user.email;
+  document.getElementById("profName").value = user.name || "";
+  document.getElementById("profPhone").value = user.phone || "";
+  document.getElementById("profAddress").value = user.address || "";
+  document.getElementById("profCity").value = user.city || "";
+  document.getElementById("profPin").value = user.pin || "";
+  document.getElementById("profileSuccess").style.display = "none";
+  renderOrders();
+  document.getElementById("dashboardOverlay").classList.add("open");
+}
+
+document.getElementById("tabOrders").onclick = () => {
+  document.getElementById("tabOrders").classList.add("active");
+  document.getElementById("tabProfile").classList.remove("active");
+  document.getElementById("ordersPane").style.display = "block";
+  document.getElementById("profilePane").style.display = "none";
+};
+document.getElementById("tabProfile").onclick = () => {
+  document.getElementById("tabProfile").classList.add("active");
+  document.getElementById("tabOrders").classList.remove("active");
+  document.getElementById("profilePane").style.display = "block";
+  document.getElementById("ordersPane").style.display = "none";
+};
+
+document.getElementById("profilePane").onsubmit = (e) => {
+  e.preventDefault();
+  const user = getCurrentUser();
+  if (!user) return;
+  user.name = document.getElementById("profName").value.trim();
+  user.phone = document.getElementById("profPhone").value.trim();
+  user.address = document.getElementById("profAddress").value.trim();
+  user.city = document.getElementById("profCity").value.trim();
+  user.pin = document.getElementById("profPin").value.trim();
+  saveState();
+  updateHeader();
+  document.getElementById("dashUserName").textContent = user.name;
+  document.getElementById("profileSuccess").style.display = "block";
+};
+
+function renderOrders() {
+  const pane = document.getElementById("ordersPane");
+  const myOrders = orders.filter(o => o.userEmail === currentUserEmail).sort((a, b) => b.timestamp - a.timestamp);
+  if (!myOrders.length) {
+    pane.innerHTML = `<p style="color:var(--muted); text-align:center; padding:28px;">No orders yet.</p>`;
+    return;
+  }
+  pane.innerHTML = myOrders.map(o => `
+    <div class="order-card">
+      <div class="order-top">
+        <div>
+          <strong>${o.id}</strong>
+          <span style="color:var(--muted); font-size:0.84rem; margin-left:8px;">${new Date(o.timestamp).toLocaleString()}</span>
+        </div>
+        <span class="status-pill ${o.status === 'Cancelled' ? 'status-cancelled' : 'status-confirmed'}">${o.status}</span>
+      </div>
+      <ul class="order-items-list">
+        ${o.items.map(i => `<li>${i.qty} × ${i.name} (${i.pack}) — ₹${i.price * i.qty}</li>`).join("")}
+      </ul>
+      <div style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
+        Deliver to: ${o.shipping.name}, ${o.shipping.address}, ${o.shipping.city} - ${o.shipping.pin} · Payment: <strong>${o.payment}</strong>
+      </div>
+      <div class="order-footer">
+        <strong>Total: ₹${o.total}</strong>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="reorder('${o.id}')">Reorder</button>
+          ${o.status !== 'Cancelled' ? `<button class="btn btn-danger btn-sm" onclick="cancelOrder('${o.id}')">Cancel Order</button>` : ""}
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+function reorder(orderId) {
+  const o = orders.find(x => x.id === orderId);
+  if (!o) return;
+  o.items.forEach(item => addToCart(item.id, item.qty));
+  document.getElementById("dashboardOverlay").classList.remove("open");
+  document.getElementById("cartOverlay").classList.add("open");
+}
+
+async function cancelOrder(orderId) {
+  if (!confirm(`Cancel order ${orderId}?`)) return;
+  const o = orders.find(x => x.id === orderId);
+  if (o) {
+    o.status = "Cancelled";
+    saveState();
+    renderOrders();
+    showToast(`Order ${orderId} cancelled`);
+    await notifySalesEmail(`Order Cancelled: ${orderId}`, {
+      Order_ID: orderId,
+      Customer_Email: o.userEmail,
+      Customer_Name: o.shipping.name,
+      Total: `₹${o.total}`,
+      Status: "Cancelled by customer"
+    });
+  }
+}
+
+// Checkout + Email Confirmation to sales@microvanaorganics.com
+document.getElementById("checkoutBtn").onclick = () => {
+  if (!cart.length) return showToast("Your cart is empty");
+  const user = getCurrentUser();
+  if (!user) {
+    document.getElementById("cartOverlay").classList.remove("open");
+    document.getElementById("authOverlay").classList.add("open");
+    showToast("Please sign in or create an account to checkout");
+    return;
+  }
+
+  document.getElementById("coName").value = user.name || "";
+  document.getElementById("coPhone").value = user.phone || "";
+  document.getElementById("coAddress").value = user.address || "";
+  document.getElementById("coCity").value = user.city || "";
+  document.getElementById("coPin").value = user.pin || "";
+
+  const { subtotal, discount, shipping, total } = calculateTotals();
+  document.getElementById("coSummary").innerHTML = `
+    <div class="summary-row"><span>Items Subtotal</span><span>₹${subtotal}</span></div>
+    ${discount ? `<div class="summary-row" style="color:var(--success);"><span>Promo Discount</span><span>-₹${discount}</span></div>` : ""}
+    <div class="summary-row"><span>Shipping</span><span>${shipping === 0 ? "FREE" : "₹" + shipping}</span></div>
+    <div class="summary-row summary-total"><span>Order Total</span><span>₹${total}</span></div>
+  `;
+
+  document.getElementById("cartOverlay").classList.remove("open");
+  document.getElementById("checkoutOverlay").classList.add("open");
+};
+
+document.getElementById("checkoutForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const user = getCurrentUser();
+  if (!user) return;
+  const { total } = calculateTotals();
+
+  const shipping = {
+    name: document.getElementById("coName").value.trim(),
+    phone: document.getElementById("coPhone").value.trim(),
+    address: document.getElementById("coAddress").value.trim(),
+    city: document.getElementById("coCity").value.trim(),
+    pin: document.getElementById("coPin").value.trim()
+  };
+
+  user.address = shipping.address;
+  user.city = shipping.city;
+  user.pin = shipping.pin;
+
+  const orderId = `MVO-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const orderItems = cart.map(i => {
+    const p = PRODUCTS.find(x => x.id === i.id);
+    return { id: p.id, name: p.name, pack: p.pack, price: p.price, qty: i.qty };
+  });
+  const payment = document.getElementById("coPayment").value;
+
+  orders.push({
+    id: orderId,
+    userEmail: user.email,
+    timestamp: Date.now(),
+    status: "Confirmed",
+    items: orderItems,
+    shipping,
+    payment,
+    total
+  });
+
+  // Send Order Confirmation email to sales@microvanaorganics.com
+  const itemsText = orderItems.map(i => `${i.qty} x ${i.name} (${i.pack}) = ₹${i.price * i.qty}`).join(" | ");
+  await notifySalesEmail(`New Order Confirmation: ${orderId}`, {
+    Order_ID: orderId,
+    Customer_Name: shipping.name,
+    Customer_Email: user.email,
+    Phone: shipping.phone,
+    Address: `${shipping.address}, ${shipping.city} - ${shipping.pin}`,
+    Payment_Method: payment,
+    Items: itemsText,
+    Order_Total: `₹${total}`
+  });
+
+  cart = [];
+  promoApplied = false;
+  document.getElementById("promoInput").value = "";
+  saveState();
+  renderCart();
+  document.getElementById("checkoutOverlay").classList.remove("open");
+  showToast(`Order ${orderId} confirmed & sent to ${CONTACT_EMAIL}`);
+  openDashboard();
+};
+
+// Wholesale Rate Quote Form -> sales@microvanaorganics.com
+document.getElementById("wholesaleForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const payload = {
+    Buyer_Name: document.getElementById("wsName").value.trim(),
+    Email: document.getElementById("wsEmail").value.trim(),
+    Phone: document.getElementById("wsPhone").value.trim(),
+    City: document.getElementById("wsCity").value.trim(),
+    Product: document.getElementById("wsProduct").value,
+    Estimated_Quantity: document.getElementById("wsQty").value,
+    Notes: document.getElementById("wsNotes").value.trim() || "None"
+  };
+  await notifySalesEmail(`Wholesale Quote Request — ${payload.Buyer_Name}`, payload);
+  document.getElementById("wsSuccess").style.display = "block";
+  e.target.reset();
+  showToast("Wholesale quote request sent!");
+};
+
+// Complaints & Support Form -> sales@microvanaorganics.com
+document.getElementById("complaintForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const payload = {
+    Customer_Name: document.getElementById("compName").value.trim(),
+    Email: document.getElementById("compEmail").value.trim(),
+    Order_ID: document.getElementById("compOrderId").value.trim() || "Not provided",
+    Issue_Type: document.getElementById("compType").value,
+    Message: document.getElementById("compMessage").value.trim()
+  };
+  await notifySalesEmail(`[Support] ${payload.Issue_Type} — ${payload.Customer_Name}`, payload);
+  document.getElementById("compSuccess").style.display = "block";
+  e.target.reset();
+  showToast("Support ticket sent to sales@microvanaorganics.com");
+};
+
+// Event Listeners
+document.getElementById("cartBtn").onclick = () => document.getElementById("cartOverlay").classList.add("open");
+document.getElementById("closeCart").onclick = () => document.getElementById("cartOverlay").classList.remove("open");
+document.getElementById("cartOverlay").onclick = (e) => {
+  if (e.target.id === "cartOverlay") e.target.classList.remove("open");
+};
+
+document.querySelectorAll("[data-close]").forEach(btn => {
+  btn.onclick = () => document.getElementById(btn.dataset.close).classList.remove("open");
+});
+document.querySelectorAll(".overlay").forEach(ov => {
+  ov.onclick = (e) => { if (e.target === ov) ov.classList.remove("open"); };
+});
+
+document.getElementById("filterPills").onclick = (e) => {
+  if (!e.target.classList.contains("pill")) return;
+  document.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+  e.target.classList.add("active");
+  activeCategory = e.target.dataset.cat;
+  renderProducts();
+};
+
+document.getElementById("searchInput").oninput = (e) => {
+  searchTerm = e.target.value.trim().toLowerCase();
+  renderProducts();
+};
+
+// Init
+updateHeader();
+renderProducts();
+renderCart();
